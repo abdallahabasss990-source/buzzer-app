@@ -1,0 +1,67 @@
+name: Build Buzzer APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Generate Bell App Icon
+        run: |
+          sudo apt-get update && sudo apt-get install -y librsvg2-bin
+          cat << 'EOF' > bell_icon.svg
+          <svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+            <rect width="512" height="512" rx="115" fill="#0d1019"/>
+            <circle cx="256" cy="256" r="195" fill="#191e2c" stroke="#9cf0c8" stroke-width="10" stroke-opacity="0.35"/>
+            <g transform="translate(106, 106) scale(12.5)" fill="none" stroke="#9cf0c8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/>
+              <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
+            </g>
+          </svg>
+          EOF
+          rsvg-convert -w 512 -h 512 bell_icon.svg -o icon.png
+
+      - name: Build Android APK via Cordova
+        run: |
+          npm install -g cordova
+          cordova create app com.binyousry.buzzer "جرس المسابقات"
+          rm -rf app/www/*
+          cp -r www/* app/www/
+          cp icon.png app/icon.png
+          sed -i 's|</widget>|    <icon src="icon.png" />\n</widget>|' app/config.xml
+          cd app
+          cordova platform add android
+          cordova build android --release -- --packageType=apk
+
+      - name: Sign APK for Android Installation
+        run: |
+          KEYSTORE="debug.keystore"
+          keytool -genkey -v -keystore $KEYSTORE -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          BUILD_TOOLS=$(ls -d $ANDROID_HOME/build-tools/* | tail -n 1)
+          UNSIGNED_APK=$(find app/platforms/android/app/build/outputs/apk/release -name "*.apk" | head -n 1)
+          $BUILD_TOOLS/zipalign -v -p 4 "$UNSIGNED_APK" aligned.apk
+          $BUILD_TOOLS/apksigner sign --ks $KEYSTORE --ks-pass pass:android --key-pass pass:android --out buzzer-app.apk aligned.apk
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: buzzer-apk
+          path: buzzer-app.apk
