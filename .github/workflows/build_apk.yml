@@ -24,7 +24,7 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Generate Bell App Icon
+      - name: Generate App Icon & Transparent Splash
         run: |
           sudo apt-get update && sudo apt-get install -y librsvg2-bin
           cat << 'EOF' > bell_icon.svg
@@ -38,6 +38,11 @@ jobs:
           </svg>
           EOF
           rsvg-convert -w 512 -h 512 bell_icon.svg -o icon.png
+          
+          cat << 'EOF' > blank.svg
+          <svg xmlns="http://www.w3.org/2000/svg" width="288" height="288" viewBox="0 0 288 288"></svg>
+          EOF
+          rsvg-convert -w 288 -h 288 blank.svg -o splash_blank.png
 
       - name: Build Android APK via Cordova
         run: |
@@ -46,7 +51,23 @@ jobs:
           rm -rf app/www/*
           cp -r www/* app/www/
           cp icon.png app/icon.png
-          sed -i 's|</widget>|    <icon src="icon.png" />\n</widget>|' app/config.xml
+          cp splash_blank.png app/splash_blank.png
+          cat << 'EOF' > app/config.xml
+          <?xml version='1.0' encoding='utf-8'?>
+          <widget id="com.binyousry.buzzer" version="1.0.0" xmlns="http://www.w3.org/ns/widgets" xmlns:cdv="http://cordova.apache.org/ns/1.0">
+              <name>جرس المسابقات</name>
+              <content src="index.html" />
+              <allow-intent href="http://*/*" />
+              <allow-intent href="https://*/*" />
+              <icon src="icon.png" />
+              <preference name="SplashScreenDelay" value="0" />
+              <preference name="ShowSplashScreenSpinner" value="false" />
+              <preference name="AutoHideSplashScreen" value="true" />
+              <preference name="BackgroundColor" value="0xff0d1019" />
+              <preference name="AndroidWindowSplashScreenBackground" value="#0d1019" />
+              <preference name="AndroidWindowSplashScreenAnimatedIcon" value="splash_blank.png" />
+          </widget>
+          EOF
           cd app
           cordova platform add android
           cordova build android --release -- --packageType=apk
